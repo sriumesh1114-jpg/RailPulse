@@ -1,0 +1,55 @@
+{
+  "model_name": "Ridge Regression",
+  "dataset_rows": 2800,
+  "train_rows": 2240,
+  "test_rows": 560,
+  "holdout_mae": 2.04,
+  "holdout_r2": 0.9943,
+  "feature_importance": [
+    {
+      "feature": "Previous delay",
+      "importance": 97.2,
+      "raw_score": 1.935,
+      "share_of_all": 97.1
+    },
+    {
+      "feature": "Weather",
+      "importance": 2.1,
+      "raw_score": 0.042,
+      "share_of_all": 2.1
+    },
+    {
+      "feature": "Hour",
+      "importance": 0.5,
+      "raw_score": 0.0109,
+      "share_of_all": 0.5
+    },
+    {
+      "feature": "Day",
+      "importance": 0.1,
+      "raw_score": 0.0024,
+      "share_of_all": 0.1
+    }
+  ],
+  "raw_grouped_importance": {
+    "Previous delay": 1.935,
+    "Weather": 0.042,
+    "Hour": 0.0109,
+    "Day": 0.0024,
+    "Train type": 0.0023,
+    "Route / segment": 0.0001
+  },
+  "model_comparison": [
+    {
+      "model": "Ridge Regression",
+      "mae": 2.035,
+      "r2": 0.9943
+    },
+    {
+      "model": "Random Forest Regressor",
+      "mae": 2.387,
+      "r2": 0.9915
+    }
+  ],
+  "trained_at": "2026-12-23T01:40:42.528277+00:00"
+}
