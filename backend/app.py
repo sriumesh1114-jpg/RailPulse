@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 from pathlib import Path
@@ -220,12 +221,72 @@ def get_diagnostics() -> dict:
 
 
 @app.get("/api/live-demo")
-def get_live_demo(train_number: Optional[str] = None) -> dict:
-    if train_number:
+def get_live_demo(
+    train_number: Optional[str] = None,
+    route_id: Optional[str] = None,
+) -> dict:
+    cleaned = (train_number or "").strip()
+    target_route_id = route_id if route_id in ROUTES else None
+
+    if cleaned:
+        # 1. Exact match in curated demo presets
         for item in DEMO_TRAINS:
-            if item["train_number"] == train_number.strip():
-                return item
-    return random.choice(DEMO_TRAINS)
+            if item["train_number"] == cleaned:
+                if target_route_id and item["route_id"] != target_route_id:
+                    # Keep the user's selected corridor instead of unexpectedly jumping routes
+                    route = ROUTES[target_route_id]
+                    digest = int(hashlib.sha256(f"{cleaned}:{target_route_id}".encode("utf-8")).hexdigest()[:8], 16)
+                    stations = route["stations"][:-1]
+                    return {
+                        "train_number": cleaned,
+                        "train_name": f"{item['train_name']} (simulated on {route['code']})",
+                        "route_id": target_route_id,
+                        "train_type": item["train_type"],
+                        "last_station": stations[digest % len(stations)],
+                        "current_delay": item["current_delay"],
+                        "weather": item["weather"],
+                        "day_of_week": item["day_of_week"],
+                        "departure_hour": item["departure_hour"],
+                        "is_custom": False,
+                    }
+                return {**item, "is_custom": False}
+
+        # 2. Custom train number: NEVER overwrite it with a preset demo train!
+        # Generate deterministic simulated telemetry on the user's chosen corridor.
+        if target_route_id is None:
+            route_keys = list(ROUTES.keys())
+            digest_route = int(hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:8], 16)
+            target_route_id = route_keys[digest_route % len(route_keys)]
+
+        route = ROUTES[target_route_id]
+        digest = int(hashlib.sha256(f"{cleaned}:{target_route_id}".encode("utf-8")).hexdigest(), 16)
+        stations = route["stations"][:-1]
+
+        train_type = (
+            "Express / Superfast"
+            if cleaned.startswith(("1", "2")) or (digest % 3 != 0)
+            else "Passenger / Local"
+        )
+        return {
+            "train_number": cleaned,
+            "train_name": f"Simulated feed · #{cleaned}",
+            "route_id": target_route_id,
+            "train_type": train_type,
+            "last_station": stations[digest % len(stations)],
+            "current_delay": int(4 + ((digest >> 4) % 42)),
+            "weather": WEATHER_OPTIONS[(digest >> 10) % len(WEATHER_OPTIONS)],
+            "day_of_week": DAYS_OF_WEEK[(digest >> 14) % len(DAYS_OF_WEEK)],
+            "departure_hour": int((digest >> 18) % 24),
+            "is_custom": True,
+        }
+
+    # Empty train number: cycle a demo train (preferring the active route corridor)
+    candidates = (
+        [t for t in DEMO_TRAINS if t["route_id"] == target_route_id]
+        if target_route_id
+        else DEMO_TRAINS
+    )
+    return {**random.choice(candidates or DEMO_TRAINS), "is_custom": False}
 
 
 @app.post("/api/predict")

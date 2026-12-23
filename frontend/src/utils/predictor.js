@@ -3,6 +3,7 @@ import {
   DEMO_TRAINS,
   PEAK_HOURS,
   ROUTES,
+  WEATHER_OPTIONS,
   WEEKEND_DAYS,
 } from '../data/constants'
 
@@ -260,18 +261,82 @@ export async function fetchDiagnostics(signal) {
   return res.json()
 }
 
-export async function fetchLiveDemo(trainNumber) {
+function stableHash(str) {
+  let h = 2166136261
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+function buildSimulatedDemo(trainNumber, routeId) {
+  const cleaned = String(trainNumber || '').trim()
+  const activeRoute =
+    ROUTES.find((r) => r.id === routeId) ||
+    ROUTES[stableHash(cleaned || 'default') % ROUTES.length]
+  const stations = activeRoute.stations.slice(0, -1)
+
+  if (cleaned) {
+    const preset = DEMO_TRAINS.find((t) => t.train_number === cleaned)
+    if (preset) {
+      if (routeId && preset.route_id !== routeId) {
+        const h = stableHash(`${cleaned}:${activeRoute.id}`)
+        return {
+          ...preset,
+          train_name: `${preset.train_name} (simulated on ${activeRoute.code})`,
+          route_id: activeRoute.id,
+          last_station: stations[h % stations.length],
+          is_custom: false,
+        }
+      }
+      return { ...preset, is_custom: false }
+    }
+
+    // Custom train number: preserve user's train number AND selected route corridor
+    const h = stableHash(`${cleaned}:${activeRoute.id}`)
+    const trainType =
+      cleaned.startsWith('1') || cleaned.startsWith('2') || h % 3 !== 0
+        ? 'Express / Superfast'
+        : 'Passenger / Local'
+    return {
+      train_number: cleaned,
+      train_name: `Simulated feed · #${cleaned}`,
+      route_id: activeRoute.id,
+      train_type: trainType,
+      last_station: stations[h % stations.length],
+      current_delay: 4 + ((h >>> 4) % 42),
+      weather: WEATHER_OPTIONS[(h >>> 10) % WEATHER_OPTIONS.length],
+      day_of_week: DAYS_OF_WEEK[(h >>> 14) % DAYS_OF_WEEK.length],
+      departure_hour: (h >>> 18) % 24,
+      is_custom: true,
+    }
+  }
+
+  const candidates = routeId
+    ? DEMO_TRAINS.filter((t) => t.route_id === routeId)
+    : DEMO_TRAINS
+  const pick = candidates[Math.floor(Math.random() * candidates.length)] || DEMO_TRAINS[0]
+  return { ...pick, is_custom: false }
+}
+
+export async function fetchLiveDemo(trainNumber, routeId) {
+  const cleaned = String(trainNumber || '').trim()
   try {
-    const query = trainNumber ? `?train_number=${encodeURIComponent(trainNumber)}` : ''
+    const params = new URLSearchParams()
+    if (cleaned) params.set('train_number', cleaned)
+    if (routeId) params.set('route_id', routeId)
+    const query = params.toString() ? `?${params.toString()}` : ''
     const res = await fetch(`${API_BASE}/api/live-demo${query}`)
     if (!res.ok) throw new Error('Demo endpoint unavailable')
-    return await res.json()
-  } catch {
-    if (trainNumber) {
-      const match = DEMO_TRAINS.find((t) => t.train_number === trainNumber.trim())
-      if (match) return match
+    const data = await res.json()
+    // Defensive guard: never allow stale server response to overwrite a typed train number
+    if (cleaned && data.train_number !== cleaned) {
+      return buildSimulatedDemo(cleaned, routeId)
     }
-    return DEMO_TRAINS[Math.floor(Math.random() * DEMO_TRAINS.length)]
+    return data
+  } catch {
+    return buildSimulatedDemo(cleaned, routeId)
   }
 }
 

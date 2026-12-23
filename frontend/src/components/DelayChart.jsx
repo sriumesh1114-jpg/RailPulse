@@ -114,6 +114,7 @@ export default function DelayChart({ prediction }) {
         <div className="mt-5 h-[280px] w-full min-w-0">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
+              key={`${prediction?.route_id}-${prediction?.origin_station}`}
               data={data}
               margin={{ top: 14, right: 12, left: -12, bottom: 8 }}
               barCategoryGap="24%"

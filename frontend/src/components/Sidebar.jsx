@@ -130,7 +130,7 @@ export default function Sidebar({
               </button>
             </div>
             <p className="mt-1 text-[11px] text-neutral-600 dark:text-slate-500">
-              Demo auto-fill simulates current corridor telemetry.
+              Enter any train number; Live keeps it and simulates status on your selected corridor.
             </p>
           </div>
 

@@ -19,7 +19,7 @@ import {
 import { loadHistory, saveHistory } from './utils/storage'
 
 const INITIAL_FORM = {
-  train_number: '12801',
+  train_number: '',
   route_id: 'vskp-bza',
   train_type: 'Express / Superfast',
   last_station: 'Samalkot',
@@ -53,8 +53,19 @@ export default function App() {
   )
 
   const handleFormChange = (patch) => {
-    setForm((prev) => ({ ...prev, ...patch }))
-    if (patch.train_number !== undefined) {
+    setForm((prev) => {
+      const next = { ...prev, ...patch }
+      // Always keep last_station valid for the selected route corridor
+      if (patch.route_id !== undefined || patch.last_station !== undefined) {
+        const nextRoute = ROUTES.find((r) => r.id === next.route_id) || ROUTES[0]
+        const validStations = nextRoute.stations.slice(0, -1)
+        if (!validStations.includes(next.last_station)) {
+          next.last_station = validStations[0]
+        }
+      }
+      return next
+    })
+    if (patch.train_number !== undefined || patch.route_id !== undefined) {
       setLiveLabel('')
     }
   }
@@ -87,17 +98,26 @@ export default function App() {
         ? 0
         : Math.max(0, Number(form.current_delay))
 
+    const routeObj = ROUTES.find((r) => r.id === form.route_id) || ROUTES[0]
+    const validStations = routeObj.stations.slice(0, -1)
+    const safeStation = validStations.includes(form.last_station)
+      ? form.last_station
+      : validStations[0]
+
     const payload = {
-      train_number: form.train_number,
-      route_id: form.route_id,
+      train_number: form.train_number.trim(),
+      route_id: routeObj.id,
       train_type: form.train_type,
-      last_station: form.last_station,
+      last_station: safeStation,
       current_delay: sanitizedDelay,
       weather: form.weather,
       day_of_week: form.day_of_week,
       departure_hour: Number(form.departure_hour),
       disruption: Boolean(form.disruption),
     }
+
+    // Show synchronous preview immediately so switching corridors never flashes stale stations
+    setPrediction(predictFallback(payload))
 
     const controller = new AbortController()
     const timer = window.setTimeout(async () => {
@@ -134,12 +154,19 @@ export default function App() {
   const handleLiveDemo = async () => {
     setLiveLoading(true)
     try {
-      const demo = await fetchLiveDemo(form.train_number)
+      const typedNumber = form.train_number.trim()
+      const demo = await fetchLiveDemo(typedNumber, form.route_id)
+      const targetRoute = ROUTES.find((r) => r.id === demo.route_id) || activeRoute
+      const validStations = targetRoute.stations.slice(0, -1)
+      const safeStation = validStations.includes(demo.last_station)
+        ? demo.last_station
+        : validStations[0]
+
       setForm({
-        train_number: demo.train_number,
-        route_id: demo.route_id,
+        train_number: typedNumber || demo.train_number,
+        route_id: targetRoute.id,
         train_type: demo.train_type,
-        last_station: demo.last_station,
+        last_station: safeStation,
         current_delay: demo.current_delay,
         weather: demo.weather,
         day_of_week: demo.day_of_week,
@@ -147,7 +174,11 @@ export default function App() {
         disruption: false,
       })
       setLiveLabel(demo.train_name || 'Demo telemetry loaded')
-      showToast(`Loaded demo feed for ${demo.train_number} (${demo.train_name})`)
+      showToast(
+        demo.is_custom
+          ? `Simulated feed loaded for train ${typedNumber} on ${targetRoute.name}`
+          : `Loaded demo feed for ${demo.train_number} (${demo.train_name})`
+      )
     } finally {
       setLiveLoading(false)
     }
